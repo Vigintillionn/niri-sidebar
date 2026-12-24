@@ -1,27 +1,42 @@
 use crate::Ctx;
 use crate::commands::reorder;
 use crate::niri::NiriClient;
-use crate::state::save_state;
 use anyhow::{Context, Result};
 use niri_ipc::Action;
+use std::thread::sleep;
+use std::time::Duration;
+
+const CLOSE_POLL_INTERVAL: Duration = Duration::from_millis(20);
+const CLOSE_POLL_ATTEMPTS: u32 = 10;
 
 pub fn close<C: NiriClient>(ctx: &mut Ctx<C>) -> Result<()> {
     let windows = ctx.socket.get_windows()?;
-    let focused = windows
+    let focused_id = windows
         .iter()
         .find(|w| w.is_focused)
-        .context("No window focused")?;
+        .context("No window focused")?
+        .id;
 
-    if let Some(index) = ctx.state.windows.iter().position(|w| w.id == focused.id) {
-        ctx.state.windows.remove(index);
-        save_state(&ctx.state, &ctx.cache_dir)?;
+    ctx.socket.send_action(Action::CloseWindow {
+        id: Some(focused_id),
+    })?;
+
+    if ctx.state.windows.iter().any(|w| w.id == focused_id) {
+        wait_until_closed(&mut ctx.socket, focused_id)?;
     }
 
-    let _ = ctx.socket.send_action(Action::CloseWindow {
-        id: Some(focused.id),
-    });
-    reorder(ctx)?;
+    // Untracks the window only if it is really gone: an application can keep it
+    // open, for example to ask about unsaved changes.
+    reorder(ctx)
+}
 
+fn wait_until_closed<C: NiriClient>(socket: &mut C, window_id: u64) -> Result<()> {
+    for _ in 0..CLOSE_POLL_ATTEMPTS {
+        if !socket.get_windows()?.iter().any(|w| w.id == window_id) {
+            break;
+        }
+        sleep(CLOSE_POLL_INTERVAL);
+    }
     Ok(())
 }
 
@@ -108,5 +123,32 @@ mod tests_close {
                 .iter()
                 .any(|a| matches!(a, Action::CloseWindow { id: Some(99) }))
         );
+    }
+
+    #[test]
+    fn test_close_keeps_tracking_window_that_stays_open() {
+        let temp_dir = tempdir().unwrap();
+        let mut socket = MockNiri::new(vec![mock_window(10, true, true, 1, Some((1.0, 2.0)))]);
+        socket.refuses_close = true;
+
+        let mut ctx = Ctx {
+            state: AppState {
+                windows: vec![WindowState {
+                    id: 10,
+                    width: 100,
+                    height: 100,
+                    is_floating: false,
+                    position: None,
+                }],
+                ..Default::default()
+            },
+            config: mock_config(),
+            socket,
+            cache_dir: temp_dir.path().to_path_buf(),
+        };
+
+        close(&mut ctx).unwrap();
+
+        assert_eq!(ctx.state.windows.len(), 1);
     }
 }

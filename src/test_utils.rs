@@ -7,6 +7,7 @@ use niri_ipc::{Action, Response, Window, WindowLayout, Workspace};
 pub struct MockNiri {
     pub windows: Vec<Window>,
     pub sent_actions: Vec<Action>,
+    pub refuses_close: bool,
 }
 
 impl MockNiri {
@@ -14,6 +15,7 @@ impl MockNiri {
         Self {
             windows,
             sent_actions: vec![],
+            refuses_close: false,
         }
     }
 }
@@ -32,6 +34,11 @@ impl NiriClient for MockNiri {
     }
 
     fn send_action(&mut self, action: Action) -> Result<Response> {
+        if let Action::CloseWindow { id: Some(id) } = &action
+            && !self.refuses_close
+        {
+            self.windows.retain(|w| w.id != *id);
+        }
         self.sent_actions.push(action);
         Ok(Response::Handled)
     }
