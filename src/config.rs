@@ -2,6 +2,7 @@ use anyhow::{Context, Result};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use std::fs;
+use std::io::ErrorKind;
 use std::path::PathBuf;
 
 pub const DEFAULT_CONFIG_STR: &str = include_str!("../default_config.toml");
@@ -103,15 +104,20 @@ pub fn load_config() -> Config {
     };
     path.push("config.toml");
 
-    if path.exists() {
-        if let Ok(content) = fs::read_to_string(&path) {
-            match toml::from_str(&content) {
-                Ok(cfg) => return cfg,
-                Err(e) => eprintln!("Error parsing config.toml: {}. Using defaults.", e),
+    let content = match fs::read_to_string(&path) {
+        Ok(content) => content,
+        Err(e) => {
+            if e.kind() != ErrorKind::NotFound {
+                eprintln!("Error reading config.toml: {}. Using defaults.", e);
             }
+            return Config::default();
         }
-    }
-    Config::default()
+    };
+
+    toml::from_str(&content).unwrap_or_else(|e| {
+        eprintln!("Error parsing config.toml: {}. Using defaults.", e);
+        Config::default()
+    })
 }
 
 pub fn init_config() -> Result<()> {
