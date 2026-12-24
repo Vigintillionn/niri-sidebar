@@ -1,12 +1,13 @@
 use crate::config::{Geometry, Margins};
 use crate::{Config, NiriClient};
 use anyhow::Result;
-use niri_ipc::{Action, Response, Window, WindowLayout, Workspace};
+use niri_ipc::{Action, PositionChange, Response, Window, WindowLayout, Workspace};
 
 #[derive(Default, Debug, Clone)]
 pub struct MockNiri {
     pub windows: Vec<Window>,
     pub sent_actions: Vec<Action>,
+    pub refuses_close: bool,
 }
 
 impl MockNiri {
@@ -14,6 +15,7 @@ impl MockNiri {
         Self {
             windows,
             sent_actions: vec![],
+            refuses_close: false,
         }
     }
 }
@@ -32,8 +34,21 @@ impl NiriClient for MockNiri {
     }
 
     fn send_action(&mut self, action: Action) -> Result<Response> {
+        if let Action::CloseWindow { id: Some(id) } = &action
+            && !self.refuses_close
+        {
+            self.windows.retain(|w| w.id != *id);
+        }
         self.sent_actions.push(action);
         Ok(Response::Handled)
+    }
+
+    fn move_window_to(&mut self, window: &Window, x: f64, y: f64) -> Result<Response> {
+        self.send_action(Action::MoveFloatingWindow {
+            id: Some(window.id),
+            x: PositionChange::SetFixed(x),
+            y: PositionChange::SetFixed(y),
+        })
     }
 
     fn get_active_workspace(&mut self) -> Result<Workspace> {

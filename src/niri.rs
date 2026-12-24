@@ -1,5 +1,5 @@
 use anyhow::{Context, Result, bail};
-use niri_ipc::Action;
+use niri_ipc::{Action, PositionChange};
 use niri_ipc::{Request, Response, socket::Socket};
 pub use niri_ipc::{Window, Workspace};
 
@@ -9,6 +9,14 @@ pub trait NiriClient {
     fn get_active_workspace(&mut self) -> Result<Workspace>;
     fn get_screen_dimensions(&mut self) -> Result<(i32, i32)>;
     fn send_action(&mut self, action: Action) -> Result<Response>;
+    /// Moves a floating window to a position measured from the output's top left corner.
+    fn move_window_to(&mut self, window: &Window, x: f64, y: f64) -> Result<Response>;
+}
+
+// `SetFixed` is relative to the area left over by bars, which niri does not expose.
+// Reported window positions are relative to the output, so move by the difference.
+fn position_change(current: f64, target: f64) -> PositionChange {
+    PositionChange::AdjustFixed(target - current)
 }
 
 pub fn connect() -> Result<Socket> {
@@ -71,5 +79,35 @@ impl NiriClient for Socket {
     fn send_action(&mut self, action: Action) -> Result<Response> {
         self.send(Request::Action(action))?
             .map_err(|e| anyhow::anyhow!(e))
+    }
+
+    fn move_window_to(&mut self, window: &Window, x: f64, y: f64) -> Result<Response> {
+        let (current_x, current_y) = window
+            .layout
+            .tile_pos_in_workspace_view
+            .context("Window has no position")?;
+
+        self.send_action(Action::MoveFloatingWindow {
+            id: Some(window.id),
+            x: position_change(current_x, x),
+            y: position_change(current_y, y),
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_position_change_is_relative_to_current_position() {
+        assert_eq!(
+            position_change(40.0, 100.0),
+            PositionChange::AdjustFixed(60.0)
+        );
+        assert_eq!(
+            position_change(100.0, -390.0),
+            PositionChange::AdjustFixed(-490.0)
+        );
     }
 }
