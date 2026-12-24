@@ -85,10 +85,16 @@ pub fn reorder<C: NiriClient>(ctx: &mut Ctx<C>) -> Result<()> {
         .collect();
 
     let initial_len = ctx.state.windows.len();
+    let initial_ignored_len = ctx.state.ignored_windows.len();
     let active_ids: HashSet<u64> = all_windows.iter().map(|w| w.id).collect();
 
     ctx.state.windows.retain(|w| active_ids.contains(&w.id));
-    if ctx.state.windows.len() != initial_len {
+    ctx.state
+        .ignored_windows
+        .retain(|id| active_ids.contains(id));
+    if ctx.state.windows.len() != initial_len
+        || ctx.state.ignored_windows.len() != initial_ignored_len
+    {
         save_state(&ctx.state, &ctx.cache_dir)?;
     }
 
@@ -851,5 +857,23 @@ mod tests {
                 ..
             } if *y == 260.0
         )));
+    }
+
+    #[test]
+    fn test_reorder_forgets_ignored_windows_that_no_longer_exist() {
+        let temp_dir = tempdir().unwrap();
+        let mut ctx = Ctx {
+            state: AppState {
+                ignored_windows: vec![1, 2],
+                ..Default::default()
+            },
+            config: mock_config(),
+            socket: MockNiri::new(vec![mock_window(1, false, false, 1, None)]),
+            cache_dir: temp_dir.path().to_path_buf(),
+        };
+
+        reorder(&mut ctx).unwrap();
+
+        assert_eq!(ctx.state.ignored_windows, vec![1]);
     }
 }

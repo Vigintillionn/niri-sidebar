@@ -83,6 +83,11 @@ fn handle_new_window(window: &Window) -> Result<()> {
 }
 
 pub fn process_close<C: NiriClient>(ctx: &mut Ctx<C>, closed_id: u64) -> Result<()> {
+    if ctx.state.ignored_windows.contains(&closed_id) {
+        ctx.state.ignored_windows.retain(|id| *id != closed_id);
+        save_state(&ctx.state, &ctx.cache_dir)?;
+    }
+
     if let Some(index) = ctx.state.windows.iter().position(|w| w.id == closed_id) {
         println!("Sidebar window {} closed. Reordering...", closed_id);
 
@@ -112,16 +117,9 @@ pub fn process_move<C: NiriClient>(ctx: &mut Ctx<C>, ws_id: u64) -> Result<()> {
 }
 
 pub fn process_new_window<C: NiriClient>(ctx: &mut Ctx<C>, window: &Window) -> Result<()> {
-    // If window is removed from sidebar a WindowOpenedOrChanged event will happen
-    // and this if let will catch that and remove id from vector, prevents auto_add
-    // from being triggered immediately after window is removed from sidebar
-    if let Some(index) = ctx
-        .state
-        .ignored_windows
-        .iter()
-        .position(|id| id == &window.id)
-    {
-        ctx.state.ignored_windows.remove(index);
+    // Any title or workspace change also ends up here, so a window the user removed
+    // has to stay ignored until it closes or auto_add would pull it back in.
+    if ctx.state.ignored_windows.contains(&window.id) {
         return Ok(());
     }
 
@@ -441,5 +439,36 @@ mod tests {
         assert_eq!(ctx.state.windows.len(), 0);
         // Reorder should not have run
         assert!(ctx.socket.sent_actions.is_empty());
+    }
+
+    #[test]
+    fn test_removed_window_stays_ignored_until_closed() {
+        let temp_dir = tempdir().unwrap();
+        let window = mock_window(100, true, true, 1, Some((1.0, 2.0)));
+
+        let mut ctx = Ctx {
+            state: AppState {
+                ignored_windows: vec![100],
+                ..Default::default()
+            },
+            config: Config {
+                window_rule: vec![WindowRule {
+                    auto_add: true,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            socket: MockNiri::new(vec![window.clone()]),
+            cache_dir: temp_dir.path().to_path_buf(),
+        };
+
+        process_new_window(&mut ctx, &window).unwrap();
+        process_new_window(&mut ctx, &window).unwrap();
+        assert!(ctx.state.windows.is_empty());
+
+        process_close(&mut ctx, 100).unwrap();
+        assert!(ctx.state.ignored_windows.is_empty());
+        let saved_state = load_state(temp_dir.path()).unwrap();
+        assert!(saved_state.ignored_windows.is_empty());
     }
 }

@@ -33,6 +33,7 @@ pub fn add_to_sidebar<C: NiriClient>(ctx: &mut Ctx<C>, window: &Window) -> Resul
         position: window.layout.tile_pos_in_workspace_view,
     };
     ctx.state.windows.push(w_state);
+    ctx.state.ignored_windows.retain(|id| *id != window.id);
 
     if !window.is_floating {
         let _ = ctx.socket.send_action(Action::ToggleWindowFloating {
