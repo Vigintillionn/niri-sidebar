@@ -24,6 +24,8 @@ bottom = 10
 # Defaults to "right"
 position = "right"
 # Width of windows when sidebar is hidden in pixels
+# niri always keeps part of a floating window on screen: a quarter of its size,
+# but at least 10 and at most 75 pixels. Lower values have no effect
 peek = 10
 # Width of window when sidebar is hidden but window is focused in pixels
 # set this equal to peek to disable this feature

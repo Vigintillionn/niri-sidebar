@@ -11,8 +11,11 @@ pub fn focus<C: NiriClient>(ctx: &mut Ctx<C>, direction: Direction) -> Result<()
         return Ok(());
     }
 
-    let active_window = ctx.socket.get_active_window()?.id;
-    let current_index_opt = ctx.state.windows.iter().position(|w| w.id == active_window);
+    let windows = ctx.socket.get_windows()?;
+    let current_index_opt = windows
+        .iter()
+        .find(|w| w.is_focused)
+        .and_then(|focused| ctx.state.windows.iter().position(|w| w.id == focused.id));
 
     let next_index = if let Some(i) = current_index_opt {
         match direction {
@@ -226,5 +229,32 @@ mod tests_focus {
         assert!(ctx.socket.sent_actions.is_empty());
         focus(&mut ctx, Direction::Prev).unwrap();
         assert!(ctx.socket.sent_actions.is_empty());
+    }
+
+    #[test]
+    fn test_enter_focus_when_nothing_is_focused() {
+        let temp_dir = tempdir().unwrap();
+        let mut ctx = Ctx {
+            state: AppState {
+                windows: vec![WindowState {
+                    id: 1,
+                    width: 100,
+                    height: 100,
+                    is_floating: true,
+                    position: None,
+                }],
+                ..Default::default()
+            },
+            config: mock_config(),
+            socket: MockNiri::new(vec![mock_window(1, false, true, 1, None)]),
+            cache_dir: temp_dir.path().to_path_buf(),
+        };
+
+        focus(&mut ctx, Direction::Next).unwrap();
+
+        assert!(matches!(
+            ctx.socket.sent_actions[..],
+            [Action::FocusWindow { id: 1 }]
+        ));
     }
 }
