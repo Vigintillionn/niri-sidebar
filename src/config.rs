@@ -18,58 +18,67 @@ pub enum SidebarPosition {
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Config {
+    #[serde(default)]
     pub geometry: Geometry,
+    #[serde(default)]
     pub margins: Margins,
+    #[serde(default)]
     pub interaction: Interaction,
     #[serde(default)]
     pub window_rule: Vec<WindowRule>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Geometry {
     pub width: i32,
     pub height: i32,
     pub gap: i32,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+impl Default for Geometry {
+    fn default() -> Self {
+        Self {
+            width: 400,
+            height: 335,
+            gap: 10,
+        }
+    }
+}
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Margins {
-    #[serde(default = "default_margin")]
     pub top: i32,
-    #[serde(default = "default_margin")]
     pub right: i32,
-    #[serde(default = "default_margin")]
     pub left: i32,
-    #[serde(default = "default_margin")]
     pub bottom: i32,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Interaction {
     pub peek: i32,
     pub focus_peek: Option<i32>,
-    #[serde(default = "default_position")]
     pub position: SidebarPosition,
-    #[serde(default = "default_sticky")]
     pub sticky: bool,
+}
+
+impl Default for Interaction {
+    fn default() -> Self {
+        Self {
+            peek: 10,
+            focus_peek: None,
+            position: SidebarPosition::Right,
+            sticky: false,
+        }
+    }
 }
 
 impl Interaction {
     pub fn get_focus_peek(&self) -> i32 {
         self.focus_peek.unwrap_or(self.peek)
     }
-}
-
-fn default_sticky() -> bool {
-    false
-}
-
-fn default_position() -> SidebarPosition {
-    SidebarPosition::Right
-}
-
-fn default_margin() -> i32 {
-    0
 }
 
 #[derive(Debug, Serialize, Deserialize, Default)]
@@ -137,4 +146,33 @@ pub fn init_config() -> Result<()> {
     fs::write(&path, DEFAULT_CONFIG_STR)?;
     println!("Default config written to {:?}", path);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_missing_sections_and_fields_use_defaults() {
+        let config: Config = toml::from_str("[interaction]\nsticky = true").unwrap();
+
+        assert!(config.interaction.sticky);
+        assert_eq!(config.interaction.peek, 10);
+        assert_eq!(config.geometry.width, 400);
+        assert_eq!(config.margins.top, 0);
+    }
+
+    #[test]
+    fn test_fallback_values_match_default_config_file() {
+        let from_file = Config::default();
+        let geometry = Geometry::default();
+        let interaction = Interaction::default();
+
+        assert_eq!(from_file.geometry.width, geometry.width);
+        assert_eq!(from_file.geometry.height, geometry.height);
+        assert_eq!(from_file.geometry.gap, geometry.gap);
+        assert_eq!(from_file.interaction.peek, interaction.peek);
+        assert_eq!(from_file.interaction.position, interaction.position);
+        assert_eq!(from_file.interaction.sticky, interaction.sticky);
+    }
 }
