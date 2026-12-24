@@ -25,12 +25,16 @@ pub fn listen(mut ctx: Ctx<Socket>) -> Result<()> {
             }
         };
 
-        match event {
-            Event::WindowClosed { id } => handle_close_event(id)?,
-            Event::WindowFocusChanged { .. } => handle_focus_change()?,
-            Event::WorkspaceActivated { id, focused: true } => handle_workspace_focus(id)?,
-            Event::WindowOpenedOrChanged { window } => handle_new_window(&window)?,
-            _ => {}
+        let result = match event {
+            Event::WindowClosed { id } => handle_close_event(id),
+            Event::WindowFocusChanged { .. } => handle_focus_change(),
+            Event::WorkspaceActivated { id, focused: true } => handle_workspace_focus(id),
+            Event::WindowOpenedOrChanged { window } => handle_new_window(&window),
+            _ => Ok(()),
+        };
+
+        if let Err(e) = result {
+            eprintln!("niri-sidebar: Failed to handle event: {:#}", e);
         }
     }
 }
