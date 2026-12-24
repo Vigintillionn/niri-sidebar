@@ -17,6 +17,7 @@ pub enum SidebarPosition {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Config {
     #[serde(default)]
     pub geometry: Geometry,
@@ -29,7 +30,7 @@ pub struct Config {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct Geometry {
     pub width: i32,
     pub height: i32,
@@ -47,7 +48,7 @@ impl Default for Geometry {
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct Margins {
     pub top: i32,
     pub right: i32,
@@ -56,7 +57,7 @@ pub struct Margins {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct Interaction {
     pub peek: i32,
     pub focus_peek: Option<i32>,
@@ -82,6 +83,7 @@ impl Interaction {
 }
 
 #[derive(Debug, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
 pub struct WindowRule {
     #[serde(default, with = "serde_regex")]
     pub app_id: Option<Regex>,
@@ -174,5 +176,12 @@ mod tests {
         assert_eq!(from_file.interaction.peek, interaction.peek);
         assert_eq!(from_file.interaction.position, interaction.position);
         assert_eq!(from_file.interaction.sticky, interaction.sticky);
+    }
+
+    #[test]
+    fn test_unknown_settings_are_rejected() {
+        let error = toml::from_str::<Config>("[interaction]\nstikcy = true").unwrap_err();
+
+        assert!(error.message().contains("stikcy"));
     }
 }
