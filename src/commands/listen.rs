@@ -3,7 +3,7 @@ use crate::commands::reorder;
 use crate::commands::togglewindow::add_to_sidebar;
 use crate::config::load_config;
 use crate::niri::connect;
-use crate::state::{get_default_cache_dir, load_state, save_state};
+use crate::state::{get_session_dir, load_state, save_state};
 use crate::window_rules::resolve_auto_add;
 use crate::{Ctx, NiriClient};
 use anyhow::Result;
@@ -40,7 +40,7 @@ pub fn listen(mut ctx: Ctx<Socket>) -> Result<()> {
 }
 
 fn get_ctx() -> Result<(Ctx<Socket>, LockFile)> {
-    let cache_dir = get_default_cache_dir()?;
+    let cache_dir = get_session_dir()?;
     let mut lock_path = cache_dir.clone();
     lock_path.push("instance.lock");
     let mut lock_file = LockFile::open(&lock_path)?;

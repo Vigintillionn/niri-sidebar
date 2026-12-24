@@ -2,7 +2,7 @@ use anyhow::Result;
 use clap::{Parser, Subcommand};
 use fslock::LockFile;
 use niri_sidebar::config::load_config;
-use niri_sidebar::state::{get_default_cache_dir, load_state};
+use niri_sidebar::state::{get_session_dir, load_state};
 use niri_sidebar::{AppState, Ctx, config, niri::connect};
 use niri_sidebar::{Direction, commands};
 
@@ -50,7 +50,7 @@ fn main() -> Result<()> {
         return config::init_config();
     }
 
-    let cache_dir = get_default_cache_dir()?;
+    let cache_dir = get_session_dir()?;
     let mut lock_path = cache_dir.clone();
     lock_path.push("instance.lock");
     let mut lock_file = LockFile::open(&lock_path)?;

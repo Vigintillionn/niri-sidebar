@@ -1,7 +1,9 @@
 use anyhow::{Context, Result};
+use niri_ipc::socket::SOCKET_PATH_ENV;
 use serde::{Deserialize, Serialize};
-use std::fs;
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
+use std::{env, fs};
 
 #[derive(Debug, Serialize, Deserialize, Default, PartialEq)]
 pub struct AppState {
@@ -23,13 +25,25 @@ pub struct WindowState {
     pub position: Option<(f64, f64)>,
 }
 
-pub fn get_default_cache_dir() -> Result<PathBuf> {
-    let mut path = dirs::cache_dir().context("Could not find cache directory")?;
-    path.push("niri-sidebar");
-    if !path.exists() {
-        fs::create_dir_all(&path)?;
-    }
+pub fn get_session_dir() -> Result<PathBuf> {
+    let base_dir = dirs::runtime_dir()
+        .or_else(dirs::cache_dir)
+        .context("Could not find runtime or cache directory")?;
+    let socket_path = env::var_os(SOCKET_PATH_ENV)
+        .with_context(|| format!("{SOCKET_PATH_ENV} is not set, is niri running?"))?;
+
+    let path = session_dir(&base_dir, &socket_path)?;
+    fs::create_dir_all(&path)?;
     Ok(path)
+}
+
+// Window ids restart with every niri instance, so state must not outlive the
+// instance it was created in. The socket name is unique per instance.
+fn session_dir(base_dir: &Path, socket_path: &OsStr) -> Result<PathBuf> {
+    let session = Path::new(socket_path)
+        .file_stem()
+        .with_context(|| format!("{SOCKET_PATH_ENV} is not a valid socket path"))?;
+    Ok(base_dir.join("niri-sidebar").join(session))
 }
 
 pub fn load_state(base_dir: &Path) -> Result<AppState> {
@@ -118,5 +132,21 @@ mod tests {
         let state = load_state(temp_dir.path()).expect("Should recover from bad JSON");
 
         assert_eq!(state, AppState::default());
+    }
+
+    #[test]
+    fn test_session_dir_differs_per_niri_instance() {
+        let base_dir = Path::new("/run/user/1000");
+        let first = OsStr::new("/run/user/1000/niri.wayland-1.100.sock");
+        let second = OsStr::new("/run/user/1000/niri.wayland-1.200.sock");
+
+        assert_eq!(
+            session_dir(base_dir, first).unwrap(),
+            base_dir.join("niri-sidebar/niri.wayland-1.100")
+        );
+        assert_ne!(
+            session_dir(base_dir, first).unwrap(),
+            session_dir(base_dir, second).unwrap()
+        );
     }
 }
