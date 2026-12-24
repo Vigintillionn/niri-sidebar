@@ -91,11 +91,7 @@ fn remove_from_sidebar<C: NiriClient>(ctx: &mut Ctx<C>, window: &Window) -> Resu
     if let Some((x, y)) = w_state.position
         && window.is_floating
     {
-        let _ = ctx.socket.send_action(Action::MoveFloatingWindow {
-            id: Some(window.id),
-            x: niri_ipc::PositionChange::SetFixed(x),
-            y: niri_ipc::PositionChange::SetFixed(y),
-        });
+        let _ = ctx.socket.move_window_to(window, x, y);
     }
 
     Ok(())

@@ -4,7 +4,7 @@ use crate::state::save_state;
 use crate::window_rules::{resolve_rule_focus_peek, resolve_rule_peek, resolve_window_size};
 use crate::{Ctx, WindowTarget};
 use anyhow::Result;
-use niri_ipc::{Action, PositionChange, Window};
+use niri_ipc::Window;
 use std::collections::HashSet;
 
 fn resolve_dimensions<C: NiriClient>(window: &Window, ctx: &Ctx<C>) -> WindowTarget {
@@ -145,11 +145,9 @@ pub fn reorder<C: NiriClient>(ctx: &mut Ctx<C>) -> Result<()> {
             }
         }
 
-        let _ = ctx.socket.send_action(Action::MoveFloatingWindow {
-            id: Some(window.id),
-            x: PositionChange::SetFixed(target_x.into()),
-            y: PositionChange::SetFixed(target_y.into()),
-        });
+        let _ = ctx
+            .socket
+            .move_window_to(window, target_x.into(), target_y.into());
     }
 
     Ok(())
